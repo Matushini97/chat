@@ -115,3 +115,44 @@ test.describe('Чат: два пользователя в реальном вр�
     await context.close()
   })
 })
+
+test.describe('Создание чата', () => {
+  test('ошибка сервера остаётся в диалоге, успешное создание открывает новый чат', async ({ browser }) => {
+    const users = await apiGet<ApiUser[]>('/users')
+    const alice = users.find((user) => user.username === 'alice')
+    if (!alice) {
+      test.skip()
+      return
+    }
+    const { context, page } = await openAs(browser, alice)
+
+    // Сервер вернул ошибку валидации — диалог не должен закрываться
+    await page.route('**/api/chats', async (route) => {
+      if (route.request().method() === 'POST') {
+        await route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({ statusCode: 400, message: 'Среди участников есть несуществующий пользователь' }),
+        })
+        return
+      }
+      await route.continue()
+    })
+
+    await page.getByRole('button', { name: /Новый чат/ }).click()
+    await page.locator('#chat-name').fill('Тестовый чат')
+    await page.getByRole('button', { name: 'Создать' }).click()
+    await expect(page.locator('[role="dialog"] .alert')).toContainText('несуществующий пользователь')
+
+    // Убираем подмену и создаём чат по-настоящему
+    await page.unroute('**/api/chats')
+    const name = `E2E чат ${Date.now()}`
+    await page.locator('#chat-name').fill(name)
+    await page.getByRole('button', { name: 'Создать' }).click()
+
+    await expect(page.locator('.chat-item--active')).toContainText(name)
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+
+    await context.close()
+  })
+})

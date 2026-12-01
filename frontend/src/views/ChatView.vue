@@ -37,6 +37,7 @@ const { socket } = useChatRoom()
 
 const isDialogOpen = ref(false)
 const createError = ref<string | null>(null)
+const isCreating = ref(false)
 
 const currentUser = computed(() => usersStore.currentUser)
 const activeChat = computed(() => chatsStore.activeChat)
@@ -57,6 +58,16 @@ onMounted(async () => {
     selectChat(target)
   }
 })
+
+function openDialog(): void {
+  createError.value = null
+  isDialogOpen.value = true
+}
+
+function closeDialog(): void {
+  isDialogOpen.value = false
+  createError.value = null
+}
 
 function selectChat(chatId: string): void {
   chatsStore.setActive(chatId)
@@ -123,12 +134,15 @@ async function retryMessage(message: ChatMessage): Promise<void> {
 
 async function createChat(payload: { name: string; memberIds: string[] }): Promise<void> {
   createError.value = null
+  isCreating.value = true
   try {
     const chat = await chatsStore.create(payload.name, payload.memberIds)
     isDialogOpen.value = false
     selectChat(chat.id)
   } catch (cause) {
     createError.value = cause instanceof Error ? cause.message : 'Не удалось создать чат'
+  } finally {
+    isCreating.value = false
   }
 }
 </script>
@@ -148,7 +162,7 @@ async function createChat(payload: { name: string; memberIds: string[] }): Promi
     <template v-else>
       <aside class="chat-view__aside">
         <div class="chat-view__aside-actions">
-          <button class="btn btn--ghost chat-view__new" type="button" @click="isDialogOpen = true">
+          <button class="btn btn--ghost chat-view__new" type="button" @click="openDialog">
             + Новый чат
           </button>
         </div>
@@ -200,11 +214,11 @@ async function createChat(payload: { name: string; memberIds: string[] }): Promi
       v-if="isDialogOpen"
       :users="usersStore.users"
       :current-user-id="usersStore.currentUserId"
-      @close="isDialogOpen = false"
+      :error="createError"
+      :submitting="isCreating"
+      @close="closeDialog"
       @create="createChat"
     />
-
-    <p v-if="createError" class="alert alert--danger chat-view__create-error" role="alert">{{ createError }}</p>
   </div>
 </template>
 
@@ -306,14 +320,6 @@ async function createChat(payload: { name: string; memberIds: string[] }): Promi
   place-items: center;
   flex: 1;
   color: var(--color-text-muted);
-}
-
-.chat-view__create-error {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  background-color: var(--color-surface);
 }
 
 @media (max-width: 900px) {

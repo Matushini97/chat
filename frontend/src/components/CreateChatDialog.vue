@@ -15,7 +15,7 @@
 import { computed, ref } from 'vue'
 import type { User } from '../api/types'
 
-const props = defineProps<{ users: User[]; currentUserId: string | null }>()
+const props = defineProps<{ users: User[]; currentUserId: string | null; error?: string | null; submitting?: boolean }>()
 const emit = defineEmits<{
   (event: 'close'): void
   (event: 'create', payload: { name: string; memberIds: string[] }): void
@@ -23,10 +23,10 @@ const emit = defineEmits<{
 
 const name = ref('')
 const selected = ref<string[]>(props.currentUserId ? [props.currentUserId] : [])
-const submitting = ref(false)
-const error = ref<string | null>(null)
 
-const canSubmit = computed(() => name.value.trim().length > 0 && selected.value.length > 0 && !submitting.value)
+const canSubmit = computed(
+  () => name.value.trim().length > 0 && selected.value.length > 0 && props.submitting !== true,
+)
 
 function toggle(userId: string): void {
   selected.value = selected.value.includes(userId)
@@ -38,14 +38,7 @@ function submit(): void {
   if (!canSubmit.value) {
     return
   }
-  submitting.value = true
-  error.value = null
-  try {
-    emit('create', { name: name.value.trim(), memberIds: selected.value })
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'Не удалось создать чат'
-    submitting.value = false
-  }
+  emit('create', { name: name.value.trim(), memberIds: selected.value })
 }
 </script>
 
@@ -75,7 +68,9 @@ function submit(): void {
 
       <div class="dialog__actions">
         <button class="btn btn--ghost" type="button" @click="emit('close')">Отмена</button>
-        <button class="btn btn--primary" type="submit" :disabled="!canSubmit">Создать</button>
+        <button class="btn btn--primary" type="submit" :disabled="!canSubmit">
+          {{ submitting ? 'Создание…' : 'Создать' }}
+        </button>
       </div>
     </form>
   </div>
