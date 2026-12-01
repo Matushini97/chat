@@ -22,7 +22,7 @@ chat/
 │       ├── composables # useChatRoom — жизнь одной комнаты
 │       ├── components/ # список чатов, лента, пузырь, композер, диалог
 │       └── views/      # ChatView — экран чата
-├── e2e/                # Playwright: сценарий двух пользователей
+├── e2e/                # Playwright: сценарии двух пользователей и создания чата
 ├── codemap/            # карта кода, собранная из разметки исходников
 └── TASK.md             # исходное тестовое задание
 ```
@@ -148,8 +148,8 @@ Vite проксирует `/api` и `/socket.io` на backend, поэтому в
 ## Тесты и проверки
 
 ```bash
-npm test           # unit-тесты backend (Jest) + frontend (Vitest)
-npm run test:e2e   # Playwright: два браузера, реальное время, комнаты, дубли
+npm test           # unit-тесты backend (Jest) + frontend (Vitest): 18 + 16
+npm run test:e2e   # Playwright (3 сценария): два браузера, реальное время, комнаты, дубли, диалог
 npm run lint       # ESLint в обоих пакетах
 npm run typecheck  # vue-tsc для фронтенда
 npm run build      # сборка обоих приложений
@@ -162,7 +162,7 @@ npm run build      # сборка обоих приложений
   presence при отключении;
 - `frontend/src/lib/messages.spec.ts` — дедупликация, замена pending, сортировка;
 - `frontend/src/stores/messages.store.spec.ts` — слияние истории с live-сообщениями, сокет/REST, retry;
-- `e2e/chat.spec.ts` — сценарий двух пользователей целиком.
+- `e2e/chat.spec.ts` — сценарий двух пользователей целиком + проверка диалога создания чата.
 
 ## Проверенные сценарии
 
