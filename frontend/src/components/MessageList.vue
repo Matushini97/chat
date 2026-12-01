@@ -30,6 +30,8 @@ const emit = defineEmits<{ (event: 'load-older'): void; (event: 'retry', message
 
 const scroller = ref<HTMLElement | null>(null)
 const pinnedToBottom = ref(true)
+/** Позиция скролла до подгрузки старой страницы — для восстановления после вставки. */
+let restoreFrom: { height: number; top: number } | null = null
 
 interface Row {
   type: 'day' | 'message'
@@ -120,15 +122,32 @@ watch(
 
 function loadOlder(): void {
   const element = scroller.value
-  const previousHeight = element?.scrollHeight ?? 0
+  if (!element) {
+    emit('load-older')
+    return
+  }
+  // Запоминаем высоту до подгрузки: после вставки старых сообщений
+  // сдвигаем scrollTop на прирост, чтобы пользователь остался на том же месте.
+  restoreFrom = { height: element.scrollHeight, top: element.scrollTop }
   emit('load-older')
-  // Сохраняем позицию чтения: после подгрузки старых сообщений не «прыгаем» вниз
-  void nextTick(() => {
-    if (element) {
-      element.scrollTop = element.scrollHeight - previousHeight + element.scrollTop
-    }
-  })
 }
+
+// Подгрузка завершилась (loadingOlder: true → false) — восстанавливаем позицию
+watch(
+  () => props.loadingOlder,
+  async (loading) => {
+    if (loading || !restoreFrom) {
+      return
+    }
+    const { height, top } = restoreFrom
+    restoreFrom = null
+    await nextTick()
+    const element = scroller.value
+    if (element) {
+      element.scrollTop = element.scrollHeight - height + top
+    }
+  },
+)
 </script>
 
 <template>
