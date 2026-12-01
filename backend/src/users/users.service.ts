@@ -62,11 +62,5 @@ export class UsersService {
     }
     return this.create({ username })
   }
-
-  /** Проверка существования без исключения — используется в валидации участников. */
-  async exists(id: string): Promise<boolean> {
-    const count = await this.prisma.user.count({ where: { id } })
-    return count > 0
-  }
 }
 // END_BLOCK_USERS_SERVICE

@@ -9,7 +9,6 @@
 
 // START_MODULE_MAP
 //   listChats — Список чатов (опционально только для пользователя)
-//   getChat — Карточка чата
 //   getMessages — История сообщений
 //   sendMessageRest — Отправка сообщения через REST (fallback без сокета)
 //   createChat — Создать чат
@@ -21,10 +20,6 @@ import type { ChatDetail, ChatSummary, Message, MessagePage } from './types'
 
 export function listChats(userId?: string): Promise<ChatSummary[]> {
   return apiGet<ChatSummary[]>('/chats', { userId })
-}
-
-export function getChat(chatId: string): Promise<ChatDetail> {
-  return apiGet<ChatDetail>(`/chats/${chatId}`)
 }
 
 export function getMessages(

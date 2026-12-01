@@ -19,7 +19,6 @@ import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { ChatsService } from '../chats/chats.service'
 import { toMessageDto } from './message.mapper'
-import type { MessageWithAuthor } from './message.mapper'
 import type { MessageDto, SendMessageDto } from './dto/message.dto'
 import { DEFAULT_MESSAGE_PAGE_SIZE, MAX_MESSAGE_PAGE_SIZE } from '../common/constants'
 
@@ -148,5 +147,3 @@ export class MessagesService {
   }
 }
 // END_BLOCK_MESSAGES_SERVICE
-
-export type { MessageWithAuthor }

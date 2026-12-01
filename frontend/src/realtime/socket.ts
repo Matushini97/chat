@@ -40,7 +40,6 @@ export class ChatSocket {
   private currentStatus: ConnectionStatus = 'idle'
   private currentChatId: string | null = null
   private userId: string | null = null
-  private shouldReconnect = true
 
   constructor(private readonly url: string = resolveSocketUrl()) {}
 
@@ -54,7 +53,6 @@ export class ChatSocket {
 
   connect(userId: string): void {
     this.userId = userId
-    this.shouldReconnect = true
 
     if (this.socket) {
       this.socket.auth = { userId }
@@ -100,7 +98,6 @@ export class ChatSocket {
   }
 
   disconnect(): void {
-    this.shouldReconnect = false
     this.socket?.disconnect()
     this.socket = null
     this.currentChatId = null
@@ -159,10 +156,6 @@ export class ChatSocket {
 
   get connected(): boolean {
     return this.socket?.connected === true
-  }
-
-  get reconnectEnabled(): boolean {
-    return this.shouldReconnect
   }
 
   private emitWithAck<T>(event: string, payload: unknown): Promise<T | null> {

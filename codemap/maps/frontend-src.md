@@ -49,7 +49,6 @@
 | Модуль | Символ | Назначение |
 |---|---|---|
 | M-FRONT-CHATS-API | `listChats` | Список чатов (опционально только для пользователя) |
-| M-FRONT-CHATS-API | `getChat` | Карточка чата |
 | M-FRONT-CHATS-API | `getMessages` | История сообщений |
 | M-FRONT-CHATS-API | `sendMessageRest` | Отправка сообщения через REST (fallback без сокета) |
 | M-FRONT-CHATS-API | `createChat` | Создать чат |

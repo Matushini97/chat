@@ -192,6 +192,6 @@ export const useMessagesStore = defineStore('messages', () => {
     onlineByChat.value = {}
   }
 
-  return { byChat, onlineByChat, stateFor, getState, setOnline, load, loadOlder, receive, send, retry, reset, fail }
+  return { byChat, onlineByChat, stateFor, getState, setOnline, load, loadOlder, receive, send, retry, reset }
 })
 // END_BLOCK_MESSAGES_STORE
