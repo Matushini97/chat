@@ -1,0 +1,43 @@
+# Зависимости
+node_modules/
+.pnp/
+.pnp.js
+
+# Сборка
+dist/
+build/
+*.tsbuildinfo
+
+# Окружение (в репозитории только .env.example)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Логи
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Покрытие тестами
+coverage/
+
+# Кэши и редакторы
+.vite/
+.cache/
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Prisma
+backend/prisma/*.db
+backend/prisma/dev.db
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/

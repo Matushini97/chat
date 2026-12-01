@@ -1,0 +1,37 @@
+// START_MODULE_CONTRACT
+//   ID: M-BACKEND-APP-MODULE
+//   PURPOSE: Корневой модуль: собирает инфраструктуру и доменные модули приложения
+//   SCOPE: Импорт ConfigModule/PrismaModule/RealtimeBusModule и регистрация модулей Users/Chats/Messages/Realtime
+//   DEPENDS: M-BACKEND-PRISMA-MODULE, M-BACKEND-REALTIME-BUS-MODULE, M-BACKEND-HEALTH, M-BACKEND-USERS-MODULE, M-BACKEND-CHATS-MODULE, M-BACKEND-MESSAGES-MODULE, M-BACKEND-REALTIME-MODULE
+//   ROLE: RUNTIME
+//   MAP_MODE: EXPORTS
+// END_MODULE_CONTRACT
+
+// START_MODULE_MAP
+//   AppModule — Корневой модуль приложения
+// END_MODULE_MAP
+
+import { Module } from '@nestjs/common'
+import { ConfigModule } from '@nestjs/config'
+import { PrismaModule } from './prisma/prisma.module'
+import { HealthModule } from './health/health.module'
+import { UsersModule } from './users/users.module'
+import { ChatsModule } from './chats/chats.module'
+import { MessagesModule } from './messages/messages.module'
+import { RealtimeModule } from './realtime/realtime.module'
+import { RealtimeBusModule } from './realtime/realtime-bus.module'
+import { validateEnv } from './common/config/env.validation'
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnv }),
+    PrismaModule,
+    RealtimeBusModule,
+    HealthModule,
+    UsersModule,
+    ChatsModule,
+    MessagesModule,
+    RealtimeModule,
+  ],
+})
+export class AppModule {}

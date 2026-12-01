@@ -1,0 +1,36 @@
+{
+  "name": "chat-fullstack",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Тестовый проект «Чат»: Vue.js 3 + NestJS + PostgreSQL + Prisma + Socket.IO",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "dev:backend": "npm run dev --workspace backend",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "build": "npm run build --workspace backend && npm run build --workspace frontend",
+    "start": "npm run start --workspace backend",
+    "test": "npm run test --workspace backend && npm run test --workspace frontend",
+    "test:e2e": "playwright test",
+    "lint": "npm run lint --workspace backend && npm run lint --workspace frontend",
+    "format": "npm run format --workspace backend && npm run format --workspace frontend",
+    "typecheck": "npm run typecheck --workspace frontend",
+    "db:migrate": "npm run db:migrate --workspace backend",
+    "db:deploy": "npm run db:deploy --workspace backend",
+    "db:seed": "npm run db:seed --workspace backend",
+    "db:reset": "npm run db:reset --workspace backend",
+    "db:studio": "npm run db:studio --workspace backend",
+    "codemap": "node \"$HOME/.config/opencode/skills/code-markup/scripts/cli.ts\" map",
+    "codemap:lint": "node \"$HOME/.config/opencode/skills/code-markup/scripts/cli.ts\" lint"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "concurrently": "^9.2.5"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

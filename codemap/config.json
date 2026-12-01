@@ -1,0 +1,10 @@
+{
+  "ignoredDirs": [],
+  "extensions": [
+    ".ts",
+    ".tsx",
+    ".js",
+    ".vue"
+  ],
+  "routeDepth": 2
+}
