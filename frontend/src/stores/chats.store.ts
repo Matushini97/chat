@@ -26,11 +26,12 @@ export const useChatsStore = defineStore('chats', () => {
     () => chats.value.find((chat) => chat.id === activeChatId.value) ?? null,
   )
 
-  async function load(userId: string): Promise<void> {
+  /** Список чатов строится сервером по сессии: userId не передаётся. */
+  async function load(): Promise<void> {
     loading.value = true
     error.value = null
     try {
-      chats.value = await listChats(userId)
+      chats.value = await listChats()
       if (activeChatId.value && !chats.value.some((chat) => chat.id === activeChatId.value)) {
         activeChatId.value = null
       }
@@ -64,13 +65,13 @@ export const useChatsStore = defineStore('chats', () => {
     }
   }
 
-  async function markRead(chatId: string, userId: string): Promise<void> {
+  async function markRead(chatId: string): Promise<void> {
     const chat = chats.value.find((item) => item.id === chatId)
     if (chat) {
       chat.unreadCount = 0
     }
     try {
-      await markChatRead(chatId, userId)
+      await markChatRead(chatId)
     } catch {
       // Не критично: счётчик обновится при следующей загрузке списка
     }

@@ -1,31 +1,33 @@
-<script setup lang="ts">
 // START_MODULE_CONTRACT
 //   ID: M-FRONT-APP
-//   PURPOSE: Корневой компонент: каркас приложения, выбор пользователя и индикатор соединения
-//   SCOPE: Шапка, роут-вью, состояние загрузки пользователей и ошибки API
-//   DEPENDS: M-FRONT-CONNECTION-BADGE, M-FRONT-USER-PICKER, M-FRONT-USERS-STORE, M-FRONT-CONNECTION-STORE
+//   PURPOSE: Корневой компонент: каркас приложения, сессия и индикатор соединения
+//   SCOPE: Шапка с пользователем и выходом, роут-вью, восстановление сессии при старте
+//   DEPENDS: M-FRONT-CONNECTION-BADGE, M-FRONT-USER-MENU, M-FRONT-RECOVERY-NOTICE, M-FRONT-AUTH-STORE, M-FRONT-CONNECTION-STORE
 //   ROLE: UI
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 
+<script setup lang="ts">
 // START_MODULE_MAP
-//   (см. блоки и экспорты ниже)
+//   APP — Каркас приложения: шапка, сессия, роут-вью
 // END_MODULE_MAP
 
 import { computed, onMounted } from 'vue'
 import { RouterView } from 'vue-router'
 import ConnectionBadge from './components/ConnectionBadge.vue'
-import UserPicker from './components/UserPicker.vue'
-import { useUsersStore } from './stores/users.store'
+import UserMenu from './components/UserMenu.vue'
+import RecoveryCodeNotice from './components/RecoveryCodeNotice.vue'
+import { useAuthStore } from './stores/auth.store'
 import { useConnectionStore } from './stores/connection.store'
 
-const usersStore = useUsersStore()
+const auth = useAuthStore()
 const connectionStore = useConnectionStore()
 
-const showConnection = computed(() => usersStore.currentUser !== null)
+const showConnection = computed(() => auth.isAuthenticated)
 
-onMounted(() => {
-  void usersStore.load()
+onMounted(async () => {
+  // Сессия живёт в httpOnly cookie: при старте спрашиваем сервер, кто вошёл
+  await auth.restore()
 })
 </script>
 
@@ -36,19 +38,22 @@ onMounted(() => {
         <span class="app__logo">Ч</span>
         <div class="app__brand-text">
           <h1 class="app__title">Чат</h1>
-          <p class="app__subtitle">Vue 3 · NestJS · Prisma · Socket.IO</p>
+          <p class="app__subtitle">Vue 3 · NestJS · Prisma · Socket.IO · passkey</p>
         </div>
       </div>
 
       <div class="app__header-right">
         <ConnectionBadge v-if="showConnection" :status="connectionStore.status" />
-        <UserPicker />
+        <UserMenu v-if="showConnection" />
       </div>
     </header>
 
     <main class="app__main">
       <RouterView />
     </main>
+
+    <!-- Код восстановления показывается поверх любого экрана: увидеть его можно только один раз -->
+    <RecoveryCodeNotice />
   </div>
 </template>
 

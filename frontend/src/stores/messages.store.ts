@@ -115,7 +115,7 @@ export const useMessagesStore = defineStore('messages', () => {
     state.items = upsertMessage(state.items, toChatMessage(message))
   }
 
-  function addPending(input: { chatId: string; userId: string; username: string; content: string; clientId: string }): void {
+  function addPending(input: { chatId: string; author: { id: string; username: string }; content: string; clientId: string }): void {
     const state = stateFor(input.chatId)
     const pending: ChatMessage = {
       id: `pending-${input.clientId}`,
@@ -123,7 +123,7 @@ export const useMessagesStore = defineStore('messages', () => {
       content: input.content,
       createdAt: new Date().toISOString(),
       clientId: input.clientId,
-      user: { id: input.userId, username: input.username },
+      user: { id: input.author.id, username: input.author.username },
       status: 'sending',
     }
     state.items = sortMessages([...state.items, pending])
@@ -146,18 +146,19 @@ export const useMessagesStore = defineStore('messages', () => {
    */
   async function send(
     socket: ChatSocket | null,
-    params: { chatId: string; userId: string; username: string; content: string },
+    params: { chatId: string; author: { id: string; username: string }; content: string },
   ): Promise<void> {
     const content = params.content.trim()
     if (!content) {
       return
     }
     const clientId = newClientId()
-    addPending({ ...params, content, clientId })
+    addPending({ chatId: params.chatId, author: params.author, content, clientId })
 
     try {
       if (socket?.connected) {
-        const ack = await socket.sendMessage({ chatId: params.chatId, userId: params.userId, content, clientId })
+        // Автор определяется сервером по cookie сессии — в payload его нет
+        const ack = await socket.sendMessage({ chatId: params.chatId, content, clientId })
         if (!ack.ok) {
           fail(clientId, params.chatId, ack.error)
           return
@@ -166,23 +167,18 @@ export const useMessagesStore = defineStore('messages', () => {
         return
       }
 
-      const message = await sendMessageRest(params.chatId, { userId: params.userId, content, clientId })
+      const message = await sendMessageRest(params.chatId, { content, clientId })
       receive(message)
     } catch (cause) {
       fail(clientId, params.chatId, cause instanceof Error ? cause.message : 'Сообщение не отправлено')
     }
   }
 
-  async function retry(
-    socket: ChatSocket | null,
-    message: ChatMessage,
-    params: { userId: string; username: string },
-  ): Promise<void> {
+  async function retry(socket: ChatSocket | null, message: ChatMessage): Promise<void> {
     remove(message.chatId, message.clientId ?? '')
     await send(socket, {
       chatId: message.chatId,
-      userId: params.userId,
-      username: params.username,
+      author: { id: message.user.id, username: message.user.username },
       content: message.content,
     })
   }

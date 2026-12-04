@@ -14,12 +14,12 @@
 //   WsSendMessagePayload — Payload WS-события message:send
 //   MessageAck — Ответ на WS-событие message:send
 //   MESSAGE_MAX_LENGTH — Максимальная длина текста сообщения
-// SEND_MESSAGE_DTO — Валидируемая форма отправки сообщения
-// WS_SEND_MESSAGE — Payload и ack WebSocket-события message:send
+//   SEND_MESSAGE_DTO — Валидируемая форма отправки сообщения
+//   WS_SEND_MESSAGE — Payload и ack WebSocket-события message:send
 // END_MODULE_MAP
 
 import { ApiProperty } from '@nestjs/swagger'
-import { IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator'
+import { IsOptional, IsString, IsUUID, MaxLength, Matches, MinLength } from 'class-validator'
 
 export const MESSAGE_MAX_LENGTH = 2000
 
@@ -52,11 +52,12 @@ export class MessageDto {
 }
 
 // START_BLOCK_SEND_MESSAGE_DTO
+/**
+ * Автор сообщения больше не приходит от клиента: он берётся из сессии
+ * (REST) или из handshake сокета (WebSocket). Иначе любой мог бы писать
+ * от чужого имени, подставив чужой userId.
+ */
 export class SendMessageDto {
-  @ApiProperty({ description: 'id автора сообщения' })
-  @IsUUID('4', { message: 'userId должен быть UUID' })
-  userId!: string
-
   @ApiProperty({ example: 'Привет!', minLength: 1, maxLength: MESSAGE_MAX_LENGTH })
   @IsString({ message: 'content должен быть строкой' })
   @MinLength(1, { message: 'Сообщение не может быть пустым' })
@@ -71,6 +72,13 @@ export class SendMessageDto {
   @IsOptional()
   @IsString()
   @MaxLength(64)
+  clientId?: string
+}
+
+/** Внутренний тип: DTO плюс автор, которого проставил контроллер. */
+export interface CreateMessageInput {
+  userId: string
+  content: string
   clientId?: string
 }
 // END_BLOCK_SEND_MESSAGE_DTO

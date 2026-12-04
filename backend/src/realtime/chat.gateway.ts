@@ -1,26 +1,26 @@
 // START_MODULE_CONTRACT
 //   ID: M-BACKEND-REALTIME-GATEWAY
 //   PURPOSE: WebSocket-шлюз: подключение, комнаты чатов, отправка и рассылка сообщений
-//   SCOPE: Handshake, chat:join/leave, message:send с сохранением в БД и ack, presence, disconnect
-//   DEPENDS: M-BACKEND-MESSAGES-SERVICE, M-BACKEND-CHATS-SERVICE, M-BACKEND-USERS-SERVICE, M-BACKEND-REALTIME-BROADCASTER
+//   SCOPE: Авторизация по сессионной cookie, chat:join/leave, message:send с сохранением и ack, presence
+//   DEPENDS: M-BACKEND-MESSAGES-SERVICE, M-BACKEND-CHATS-SERVICE, M-BACKEND-SESSION-SERVICE, M-BACKEND-REALTIME-BROADCASTER
 //   ROLE: GATEWAY
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 
 // START_MODULE_MAP
 //   ChatGateway — Socket.IO шлюз реального времени
-//   handleConnection — Зарегистрировать пользователя по handshake
+//   handleConnection — Поприветствовать авторизованный сокет
 //   handleDisconnect — Уведомить комнаты о выходе пользователя
 //   onJoinChat — Подключить сокет к комнате чата
 //   onLeaveChat — Отключить сокет от комнаты
 //   onSendMessage — Сохранить сообщение и разослать участникам комнаты
 //   GATEWAY — Тело шлюза: декораторы и зависимости
-// GATEWAY_INIT — Middleware handshake и регистрация сервера
-// GATEWAY_DISCONNECT — Обработка отключения и presence offline
-// GATEWAY_JOIN — Подключение к комнате чата с проверкой членства
-// GATEWAY_LEAVE — Выход из комнаты и обновление presence
-// GATEWAY_SEND — Отправка сообщения: сохранение, рассылка, ack
-// GATEWAY_HELPERS — Валидация payload и маппинг ошибок домена в коды ack
+//   GATEWAY_INIT — Авторизация по cookie и регистрация сервера
+//   GATEWAY_DISCONNECT — Обработка отключения и presence offline
+//   GATEWAY_JOIN — Подключение к комнате чата с проверкой членства
+//   GATEWAY_LEAVE — Выход из комнаты и обновление presence
+//   GATEWAY_SEND — Отправка сообщения: сохранение, рассылка, ack
+//   GATEWAY_HELPERS — Валидация payload и маппинг ошибок домена в коды ack
 // END_MODULE_MAP
 
 import { Logger, UsePipes, ValidationPipe } from '@nestjs/common'
@@ -37,15 +37,17 @@ import {
 import type { Server, Socket } from 'socket.io'
 import { validate } from 'class-validator'
 import { plainToInstance } from 'class-transformer'
+import { parse as parseCookie } from 'cookie'
 import { MessagesService } from '../messages/messages.service'
 import { ChatsService } from '../chats/chats.service'
-import { UsersService } from '../users/users.service'
 import { RealtimeBroadcaster } from './realtime.broadcaster'
 import { SocketEvents, chatRoom } from '../common/constants'
 import { WsSendMessagePayload } from '../messages/dto/message.dto'
 import type { MessageAck } from '../messages/dto/message.dto'
 import { ChatJoinRequestDto } from './realtime.dto'
 import type { ChatJoinAck, PresencePayload, SocketData } from './realtime.types'
+import { SessionService, SESSION_COOKIE } from '../auth/session.service'
+import { PrismaService } from '../prisma/prisma.service'
 
 const WS_VALIDATION_PIPE = new ValidationPipe({
   whitelist: true,
@@ -71,48 +73,50 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   constructor(
     private readonly messagesService: MessagesService,
     private readonly chatsService: ChatsService,
-    private readonly usersService: UsersService,
+    private readonly sessions: SessionService,
+    private readonly prisma: PrismaService,
     private readonly broadcaster: RealtimeBroadcaster,
   ) {}
 
   // START_BLOCK_GATEWAY_INIT
   /**
-   * Проверка пользователя выполняется в middleware, то есть ДО события connect.
+   * Авторизация сокета выполняется в middleware, то есть ДО события connect.
    * Это принципиально: клиент сразу после connect отправляет chat:join,
-   * и если бы проверка шла в handleConnection (асинхронно), join мог бы
-   * прилететь в сокет с ещё незаполненным data.userId и получить FORBIDDEN.
+   * и при асинхронной проверке в handleConnection join мог бы прилететь
+   * в сокет с ещё незаполненным data.userId.
+   *
+   * Источник личности — та же httpOnly cookie, что и у REST. Клиент больше не
+   * присылает userId, поэтому подделать авторство нельзя.
    */
   afterInit(server: Server): void {
     server.use(async (socket, next) => {
-      const auth = socket.handshake.auth as { userId?: unknown } | undefined
-      const query = socket.handshake.query as { userId?: unknown }
-      const rawUserId = auth?.userId ?? query.userId
-
-      if (typeof rawUserId !== 'string' || !rawUserId) {
-        next(new Error('VALIDATION: не передан userId в handshake'))
+      const cookies = parseCookie(socket.handshake.headers.cookie ?? '')
+      const token = cookies[SESSION_COOKIE]
+      const session = await this.sessions.verify(token)
+      if (!session) {
+        next(new Error('UNAUTHORIZED: требуется вход'))
         return
       }
 
-      try {
-        const user = await this.usersService.findOne(rawUserId)
-        const data = socket.data as SocketData
-        data.userId = user.id
-        data.username = user.username
-        next()
-      } catch {
-        next(new Error('NOT_FOUND: пользователь не найден'))
+      const user = await this.prisma.user.findUnique({
+        where: { id: session.sub },
+        select: { id: true, username: true },
+      })
+      if (!user) {
+        next(new Error('UNAUTHORIZED: пользователь не найден'))
+        return
       }
+
+      const data = socket.data as SocketData
+      data.userId = user.id
+      data.username = user.username
+      next()
     })
 
     this.broadcaster.attach(server)
     this.logger.log('WebSocket-шлюз инициализирован')
   }
 
-  /**
-   * Пользователь передаёт свой id в handshake (auth.userId или query.userId).
-   * Это «мягкая» аутентификация: без JWT, но с проверкой существования пользователя,
-   * поэтому события нельзя слать от чужого id (клиент не может подделать серверную запись).
-   */
   handleConnection(client: Socket): void {
     const data = client.data as SocketData
     client.emit('connection:ready', { userId: data.userId, username: data.username, socketId: client.id })
@@ -123,8 +127,8 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   // START_BLOCK_GATEWAY_DISCONNECT
   /**
    * Socket.IO сам удаляет сокет из комнат, но остальным участникам нужно
-   * сообщить, что пользователь ушёл — иначе индикатор online «залипнет».
-   * offline отправляем только если у пользователя не осталось других сокетов в комнате.
+   * сообщить об уходе — иначе индикатор online «залипнет».
+   * offline отправляем, только если у пользователя не осталось других сокетов в комнате.
    */
   async handleDisconnect(client: Socket): Promise<void> {
     const data = client.data as SocketData
@@ -152,9 +156,9 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   // START_BLOCK_GATEWAY_JOIN
   /**
-   * Присоединение к комнате. Клиент должен явно выйти из предыдущей комнаты
-   * (chat:leave) — сервер не «угадывает» намерение, а проверяет членство в чате.
-   * В ack отдаётся актуальная история, чтобы клиент не мигал пустым списком.
+   * Присоединение к комнате. Проверяется членство в чате; клиент обязан явно
+   * выйти из предыдущей комнаты (chat:leave) — сервер не угадывает намерение.
+   * В ack отдаётся актуальная история, чтобы клиенту не мигать пустым списком.
    */
   @SubscribeMessage(SocketEvents.ChatJoin)
   async onJoinChat(@ConnectedSocket() client: Socket, @MessageBody() payload: unknown): Promise<ChatJoinAck> {
@@ -162,10 +166,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     try {
       const body = await this.validatePayload(ChatJoinRequestDto, payload)
       if (!body) {
-        return { ok: false, error: 'Некорректный запрос chat:join (нужны chatId и userId)', code: 'VALIDATION' }
-      }
-      if (body.userId !== data.userId) {
-        return { ok: false, error: 'userId не совпадает с авторизованным сокетом', code: 'FORBIDDEN' }
+        return { ok: false, error: 'Некорректный запрос chat:join (нужен chatId)', code: 'VALIDATION' }
       }
 
       const chatExists = await this.chatsService.exists(body.chatId)
@@ -247,10 +248,10 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   // START_BLOCK_GATEWAY_SEND
   /**
-   * Отправка сообщения.
-   * Порядок: валидация → проверка членства → сохранение в БД → рассылка в комнату → ack.
-   * Рассылка идёт через broadcaster в комнату: отправитель получит своё сообщение
-   * тем же путём, что и остальные, — так на клиенте не нужен отдельный «оптимистичный» путь
+   * Порядок: валидация → проверка комнаты → сохранение в БД → рассылка → ack.
+   * Автор берётся из авторизованного сокета, а не из payload.
+   * Рассылка идёт в комнату, поэтому отправитель получает своё сообщение тем же
+   * путём, что и остальные: на клиенте не нужен отдельный «оптимистичный» канал
    * с риском дублей (дедупликация по id и clientId в сторе).
    */
   @SubscribeMessage(SocketEvents.MessageSend)
@@ -261,15 +262,12 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       if (!body) {
         return { ok: false, error: 'Некорректные данные сообщения', code: 'VALIDATION' }
       }
-      if (body.userId !== data.userId) {
-        return { ok: false, error: 'userId не совпадает с авторизованным сокетом', code: 'FORBIDDEN' }
-      }
       if (data.chatId !== body.chatId) {
         return { ok: false, error: 'Сокет не подключён к этому чату', code: 'FORBIDDEN' }
       }
 
       const { message, duplicate } = await this.messagesService.create(body.chatId, {
-        userId: body.userId,
+        userId: data.userId,
         content: body.content,
         clientId: body.clientId,
       })
@@ -286,10 +284,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   // END_BLOCK_GATEWAY_SEND
 
   // START_BLOCK_GATEWAY_HELPERS
-  private async validatePayload<T extends object>(
-    type: new () => T,
-    payload: unknown,
-  ): Promise<T | null> {
+  private async validatePayload<T extends object>(type: new () => T, payload: unknown): Promise<T | null> {
     if (payload === null || typeof payload !== 'object') {
       return null
     }
@@ -317,7 +312,6 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     this.logger.error(`message:send error: ${message}`)
     return { ok: false, error: 'Внутренняя ошибка сервера', code: 'INTERNAL' }
   }
-
   // END_BLOCK_GATEWAY_HELPERS
 }
 // END_BLOCK_GATEWAY

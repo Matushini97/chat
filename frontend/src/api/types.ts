@@ -20,6 +20,10 @@
 //   MessageAck — Ответ на message:send
 //   PresencePayload — Событие присутствия
 //   SocketEventNames — Имена WS-событий, зеркало backend common/constants.ts
+//   SendMessageInput — Payload отправки сообщения
+//   AuthUser — Авторизованный пользователь
+//   WebAuthnOptionsJSON — Опции WebAuthn с base64url-строками
+//   AUTH_TYPES — Типы аутентификации и WebAuthn-опций
 // END_MODULE_MAP
 
 export interface User {
@@ -108,9 +112,37 @@ export const SocketEventNames = {
   ConnectionReady: 'connection:ready',
 } as const
 
+/**
+ * Автор больше не передаётся: сервер берёт его из сессии (REST) или из
+ * авторизованного сокета (WebSocket).
+ */
 export interface SendMessageInput {
   chatId: string
-  userId: string
   content: string
   clientId: string
 }
+
+// START_BLOCK_AUTH_TYPES
+export interface AuthUser {
+  id: string
+  username: string
+}
+
+/**
+ * Опции WebAuthn приходят со строками base64url; браузерный хелпер
+ * startRegistration/startAuthentication сам конвертирует их в ArrayBuffer.
+ */
+export interface WebAuthnOptionsJSON {
+  challenge: string
+  rp?: { id?: string; name?: string }
+  user?: { id: string; name: string; displayName: string }
+  pubKeyCredParams?: Array<{ type: 'public-key'; alg: number }>
+  timeout?: number
+  attestation?: string
+  authenticatorSelection?: Record<string, unknown>
+  excludeCredentials?: Array<{ id: string; type?: string; transports?: string[] }>
+  allowCredentials?: Array<{ id: string; type?: string; transports?: string[] }>
+  userVerification?: string
+  extensions?: Record<string, unknown>
+}
+// END_BLOCK_AUTH_TYPES

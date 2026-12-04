@@ -19,7 +19,7 @@ import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { ChatsService } from '../chats/chats.service'
 import { toMessageDto } from './message.mapper'
-import type { MessageDto, SendMessageDto } from './dto/message.dto'
+import type { CreateMessageInput, MessageDto } from './dto/message.dto'
 import { DEFAULT_MESSAGE_PAGE_SIZE, MAX_MESSAGE_PAGE_SIZE } from '../common/constants'
 
 export interface MessagePage {
@@ -72,7 +72,7 @@ export class MessagesService {
    * затем сохраняем в БД и только после успешной записи отдаём сообщение
    * на рассылку. Так клиенты не получат сообщение, которого нет в истории.
    */
-  async create(chatId: string, dto: SendMessageDto): Promise<{ message: MessageDto; duplicate: boolean }> {
+  async create(chatId: string, dto: CreateMessageInput): Promise<{ message: MessageDto; duplicate: boolean }> {
     const content = dto.content.trim()
     if (!content) {
       throw new BadRequestException('Сообщение не может быть пустым')

@@ -13,10 +13,11 @@
 
 import { IsUUID } from 'class-validator'
 
+/**
+ * Пользователь здесь не передаётся: он берётся из авторизованного сокета.
+ * В payload остаётся только комната.
+ */
 export class ChatJoinRequestDto {
   @IsUUID('4', { message: 'chatId должен быть UUID' })
   chatId!: string
-
-  @IsUUID('4', { message: 'userId должен быть UUID' })
-  userId!: string
 }

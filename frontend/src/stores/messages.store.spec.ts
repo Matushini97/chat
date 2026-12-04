@@ -142,7 +142,7 @@ describe('messages store', () => {
       message: serverMessage({ id: 'm-2', clientId: payload.clientId, content: payload.content }),
     }))
 
-    await store.send(socket, { chatId: 'chat-1', userId: 'user-1', username: 'alice', content: ' hi ' })
+    await store.send(socket, { chatId: 'chat-1', author: { id: 'user-1', username: 'alice' }, content: ' hi ' })
 
     const items = store.getState('chat-1').items
     expect(items).toHaveLength(1)
@@ -157,7 +157,7 @@ describe('messages store', () => {
     const store = useMessagesStore()
     const socket = { connected: false } as unknown as ChatSocket
 
-    await store.send(socket, { chatId: 'chat-1', userId: 'user-1', username: 'alice', content: 'hi' })
+    await store.send(socket, { chatId: 'chat-1', author: { id: 'user-1', username: 'alice' }, content: 'hi' })
 
     expect(sendMessageRestMock).toHaveBeenCalledTimes(1)
     expect(store.getState('chat-1').items[0].id).toBe('m-3')
@@ -167,7 +167,7 @@ describe('messages store', () => {
     const store = useMessagesStore()
     const failing = fakeSocket({ ok: false, error: 'нет прав', code: 'FORBIDDEN' })
 
-    await store.send(failing, { chatId: 'chat-1', userId: 'user-1', username: 'alice', content: 'hi' })
+    await store.send(failing, { chatId: 'chat-1', author: { id: 'user-1', username: 'alice' }, content: 'hi' })
 
     const failed = store.getState('chat-1').items[0]
     expect(failed.status).toBe('failed')
@@ -175,7 +175,7 @@ describe('messages store', () => {
     sendMessageRestMock.mockImplementation(async (_chatId: string, body: { clientId: string }) =>
       serverMessage({ id: 'm-4', clientId: body.clientId }),
     )
-    await store.retry({ connected: false } as unknown as ChatSocket, failed, { userId: 'user-1', username: 'alice' })
+    await store.retry({ connected: false } as unknown as ChatSocket, failed)
 
     const items = store.getState('chat-1').items
     expect(items).toHaveLength(1)
@@ -186,7 +186,7 @@ describe('messages store', () => {
     const store = useMessagesStore()
     const socket = fakeSocket(null)
 
-    await store.send(socket, { chatId: 'chat-1', userId: 'user-1', username: 'alice', content: '   ' })
+    await store.send(socket, { chatId: 'chat-1', author: { id: 'user-1', username: 'alice' }, content: '   ' })
 
     expect(store.getState('chat-1').items).toHaveLength(0)
     expect(socket.sendMessage).not.toHaveBeenCalled()

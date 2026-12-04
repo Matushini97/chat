@@ -39,7 +39,6 @@ export class ChatSocket {
   private readonly reconnectListeners = new Set<() => void>()
   private currentStatus: ConnectionStatus = 'idle'
   private currentChatId: string | null = null
-  private userId: string | null = null
 
   constructor(private readonly url: string = resolveSocketUrl()) {}
 
@@ -51,11 +50,12 @@ export class ChatSocket {
     return this.currentChatId
   }
 
-  connect(userId: string): void {
-    this.userId = userId
-
+  /**
+   * Личность подтверждается cookie сессии: сервер читает её из handshake.
+   * Клиент больше не присылает userId — подделать авторство нельзя.
+   */
+  connect(): void {
     if (this.socket) {
-      this.socket.auth = { userId }
       if (!this.socket.connected && !this.socket.active) {
         this.setStatus('connecting')
         this.socket.connect()
@@ -65,7 +65,7 @@ export class ChatSocket {
 
     this.setStatus('connecting')
     const socket = io(this.url, {
-      auth: { userId },
+      withCredentials: true,
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -125,13 +125,13 @@ export class ChatSocket {
   }
 
   async joinChat(chatId: string): Promise<ChatJoinAck> {
-    if (!this.socket || !this.userId) {
+    if (!this.socket) {
       return { ok: false, error: 'Нет соединения с сервером', code: 'DISCONNECTED' }
     }
     if (this.currentChatId && this.currentChatId !== chatId) {
       await this.leaveChat(this.currentChatId)
     }
-    const ack = await this.emitWithAck<ChatJoinAck>(SocketEventNames.ChatJoin, { chatId, userId: this.userId })
+    const ack = await this.emitWithAck<ChatJoinAck>(SocketEventNames.ChatJoin, { chatId })
     if (ack?.ok) {
       this.currentChatId = chatId
     }

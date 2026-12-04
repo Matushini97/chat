@@ -7,17 +7,56 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/// Пользователь чата. Аутентификации в базовой версии нет —
-/// пользователь выбирает себя в интерфейсе (см. README, раздел «Ограничения»).
+/// Пользователь чата. Аутентификация — passkey (WebAuthn), пароля нет.
 model User {
   id        String   @id @default(uuid()) @db.Uuid
   username  String   @unique @db.VarChar(32)
   createdAt DateTime @default(now())
 
-  memberships ChatMember[]
-  messages    Message[]
+  memberships      ChatMember[]
+  messages         Message[]
+  credentials      WebAuthnCredential[]
+  recoveryCodes    RecoveryCode[]
 
   @@map("users")
+}
+
+/// Зарегистрированный passkey. Хранится только публичный ключ — приватный
+/// никогда не покидает устройство пользователя.
+model WebAuthnCredential {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  /// Базовый64url credential ID, выдаётся аутентификатором.
+  credentialId String   @unique @db.VarChar(255)
+  /// COSE-публичный ключ в base64url.
+  publicKey    String   @db.Text
+  /// Счётчик подписей: защита от клонирования аутентификатора.
+  counter      BigInt   @default(0)
+  transports   String[] @default([])
+  deviceType   String   @db.VarChar(16)
+  backedUp     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  lastUsedAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("webauthn_credentials")
+}
+
+/// Одноразовый код восстановления доступа: генерируется при регистрации
+/// и сгорает после успешного входа. В БД лежит только хеш.
+model RecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  codeHash  String    @db.VarChar(64)
+  createdAt DateTime  @default(now())
+  usedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("recovery_codes")
 }
 
 /// Чат (комната). Может быть общим или приватным — состав задаётся через ChatMember.

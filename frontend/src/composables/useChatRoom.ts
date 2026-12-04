@@ -2,20 +2,19 @@
 //   ID: M-FRONT-USE-CHAT-ROOM
 //   PURPOSE: Composable комнаты чата: соединение, join/leave, подписки, переподключение
 //   SCOPE: Жизненный цикл сокета и активной комнаты, message:new/presence, восстановление после обрыва
-//   DEPENDS: M-FRONT-SOCKET-CLIENT, M-FRONT-MESSAGES-STORE, M-FRONT-CHATS-STORE, M-FRONT-USERS-STORE, M-FRONT-CONNECTION-STORE
+//   DEPENDS: M-FRONT-SOCKET-CLIENT, M-FRONT-MESSAGES-STORE, M-FRONT-CHATS-STORE, M-FRONT-AUTH-STORE, M-FRONT-CONNECTION-STORE
 //   ROLE: LIB
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 
 // START_MODULE_MAP
 //   useChatRoom — Composable активной комнаты чата
-
-// USE_CHAT_ROOM — Реализация composable: соединение, join/leave, подписки и переподключение
+//   USE_CHAT_ROOM — Реализация composable: соединение, join/leave, подписки и переподключение
 // END_MODULE_MAP
 
 import { onBeforeUnmount, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useUsersStore } from '../stores/users.store'
+import { useAuthStore } from '../stores/auth.store'
 import { useChatsStore } from '../stores/chats.store'
 import { useMessagesStore } from '../stores/messages.store'
 import { useConnectionStore } from '../stores/connection.store'
@@ -36,12 +35,12 @@ function getSocket(): ChatSocket {
 
 // START_BLOCK_USE_CHAT_ROOM
 export function useChatRoom(): { socket: ChatSocket } {
-  const usersStore = useUsersStore()
+  const auth = useAuthStore()
   const chatsStore = useChatsStore()
   const messagesStore = useMessagesStore()
   const connectionStore = useConnectionStore()
 
-  const { currentUser } = storeToRefs(usersStore)
+  const { user } = storeToRefs(auth)
   const { activeChatId } = storeToRefs(chatsStore)
 
   const socket = getSocket()
@@ -54,12 +53,12 @@ export function useChatRoom(): { socket: ChatSocket } {
   }
 
   /**
-   * Вход в комнату идемпотентен: историю грузим по REST (UI не ждёт сокет),
-   * а join выполняем только когда соединение установлено. Если сокет ещё
+   * Вход в комнату идемпотентен: история грузится по REST (UI не ждёт сокет),
+   * а join выполняется только при установленном соединении. Если сокет ещё
    * не подключён, join произойдёт по событию connect — без дублирования.
    */
   async function enterChat(chatId: string): Promise<void> {
-    if (!currentUser.value) {
+    if (!user.value) {
       return
     }
     void messagesStore.load(chatId)
@@ -82,7 +81,7 @@ export function useChatRoom(): { socket: ChatSocket } {
     messagesStore.setOnline(chatId, ack.onlineUserIds)
     // Снимок истории из ack сливаем с уже загруженной REST-страницей (дедуп по id)
     ack.messages.forEach((message) => messagesStore.receive(message))
-    void chatsStore.markRead(chatId, currentUser.value.id)
+    void chatsStore.markRead(chatId)
   }
 
   async function leaveChat(): Promise<void> {
@@ -98,9 +97,9 @@ export function useChatRoom(): { socket: ChatSocket } {
     unsubscribers.push(
       socket.on<Message>(SocketEventNames.MessageNew, (message) => {
         messagesStore.receive(message)
-        chatsStore.applyIncomingMessage(message, currentUser.value?.id ?? null)
-        if (message.chatId === activeChatId.value && currentUser.value && message.user.id !== currentUser.value.id) {
-          void chatsStore.markRead(message.chatId, currentUser.value.id)
+        chatsStore.applyIncomingMessage(message, user.value?.id ?? null)
+        if (message.chatId === activeChatId.value && user.value && message.user.id !== user.value.id) {
+          void chatsStore.markRead(message.chatId)
         }
       }),
     )
@@ -123,12 +122,16 @@ export function useChatRoom(): { socket: ChatSocket } {
         if (status === 'disconnected' || status === 'reconnecting') {
           joinedChatId = null
         }
+        // Сервер отклонил handshake из-за истёкшей сессии — возвращаем на вход
+        if (status === 'error' && !socket.connected) {
+          void auth.restore()
+        }
       }),
     )
 
     // После переподключения сокет не помнит комнаты — возвращаемся в активный чат сами.
-    // Событие приходит и на первое успешное подключение, поэтому это же покрывает
-    // случай, когда чат выбрали до установки соединения.
+    // Событие приходит и на первое успешное подключение, поэтому покрывает случай,
+    // когда чат выбрали до установки соединения.
     unsubscribers.push(
       socket.onReconnect(() => {
         if (activeChatId.value) {
@@ -140,8 +143,8 @@ export function useChatRoom(): { socket: ChatSocket } {
 
   function start(): void {
     bindEvents()
-    if (currentUser.value) {
-      socket.connect(currentUser.value.id)
+    if (user.value) {
+      socket.connect()
     }
   }
 
@@ -150,27 +153,33 @@ export function useChatRoom(): { socket: ChatSocket } {
     void leaveChat()
   }
 
-  if (currentUser.value) {
+  if (user.value) {
     start()
   }
 
-  // Смена пользователя = новое соединение с другим handshake
+  // Вход/выход пользователя: пересоздаём соединение с новой cookie сессии
   watch(
-    currentUser,
-    (user, previous) => {
-      if (!user || user.id === previous?.id) {
+    () => user.value?.id,
+    (next, previous) => {
+      if (!next) {
+        joinedChatId = null
+        socket.disconnect()
+        messagesStore.reset()
+        chatsStore.reset()
+        return
+      }
+      if (next === previous) {
         return
       }
       joinedChatId = null
       socket.disconnect()
       messagesStore.reset()
-      socket.connect(user.id)
+      socket.connect()
       bindEvents()
       if (activeChatId.value) {
         void enterChat(activeChatId.value)
       }
     },
-    { immediate: false },
   )
 
   // Смена активного чата: сначала выходим из предыдущей комнаты, затем входим в новую
@@ -184,10 +193,10 @@ export function useChatRoom(): { socket: ChatSocket } {
     }
   })
 
-  // Мобильные браузеры рвут соединение при уходе вкладки в фон — возвращаем при возврате
+  // Мобильные браузеры рвут соединение при уходе вкладки в фон
   const onVisibility = (): void => {
-    if (document.visibilityState === 'visible' && currentUser.value && !socket.connected) {
-      socket.connect(currentUser.value.id)
+    if (document.visibilityState === 'visible' && user.value && !socket.connected) {
+      socket.connect()
     }
   }
   document.addEventListener('visibilitychange', onVisibility)

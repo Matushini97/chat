@@ -1,17 +1,17 @@
 // START_MODULE_CONTRACT
 //   ID: M-FRONT-HTTP
-//   PURPOSE: Тонкий HTTP-клиент над fetch с единой обработкой ошибок API
-//   SCOPE: GET/POST к REST, нормализация ошибок в ApiError, парсинг JSON
+//   PURPOSE: Тонкий HTTP-клиент над fetch с cookie-сессией и единой обработкой ошибок
+//   SCOPE: GET/POST с credentials: include, нормализация ошибок в ApiError, парсинг JSON
 //   DEPENDS: none
 //   ROLE: LIB
 //   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
+//   END_MODULE_CONTRACT
 
 // START_MODULE_MAP
 //   ApiError — Ошибка запроса с HTTP-статусом и сообщением сервера
 //   apiGet — GET-запрос
 //   apiPost — POST-запрос
-// HTTP — Реализация HTTP-клиента и ApiError
+//   HTTP — Реализация HTTP-клиента и ApiError
 // END_MODULE_MAP
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
@@ -54,6 +54,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+      // Сессия живёт в httpOnly cookie: без include браузер её не отправит
+      credentials: 'include',
       ...init,
     })
   } catch (error) {

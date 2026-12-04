@@ -8,7 +8,7 @@
 // END_MODULE_CONTRACT
 
 // START_MODULE_MAP
-//   listChats — Список чатов (опционально только для пользователя)
+//   listChats — Список чатов текущего пользователя
 //   getMessages — История сообщений
 //   sendMessageRest — Отправка сообщения через REST (fallback без сокета)
 //   createChat — Создать чат
@@ -18,8 +18,8 @@
 import { apiGet, apiPost } from './http'
 import type { ChatDetail, ChatSummary, Message, MessagePage } from './types'
 
-export function listChats(userId?: string): Promise<ChatSummary[]> {
-  return apiGet<ChatSummary[]>('/chats', { userId })
+export function listChats(): Promise<ChatSummary[]> {
+  return apiGet<ChatSummary[]>('/chats')
 }
 
 export function getMessages(
@@ -34,7 +34,7 @@ export function getMessages(
 
 export function sendMessageRest(
   chatId: string,
-  payload: { userId: string; content: string; clientId?: string },
+  payload: { content: string; clientId?: string },
 ): Promise<Message> {
   return apiPost<Message>(`/chats/${chatId}/messages`, payload)
 }
@@ -43,6 +43,6 @@ export function createChat(name: string, memberIds: string[]): Promise<ChatDetai
   return apiPost<ChatDetail>('/chats', { name, memberIds })
 }
 
-export function markChatRead(chatId: string, userId: string): Promise<{ chatId: string; lastReadAt: string }> {
-  return apiPost<{ chatId: string; lastReadAt: string }>(`/chats/${chatId}/read`, { userId })
+export function markChatRead(chatId: string): Promise<{ chatId: string; lastReadAt: string }> {
+  return apiPost<{ chatId: string; lastReadAt: string }>(`/chats/${chatId}/read`, {})
 }

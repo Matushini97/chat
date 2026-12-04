@@ -3,13 +3,13 @@
 //   ID: M-FRONT-CHAT-VIEW
 //   PURPOSE: Экран чата: связывает сторы, composable комнаты и презентационные компоненты
 //   SCOPE: Выбор/создание чата, синхронизация маршрута и активного чата, отправка сообщений
-//   DEPENDS: M-FRONT-USE-CHAT-ROOM, M-FRONT-CHATS-STORE, M-FRONT-MESSAGES-STORE, M-FRONT-USERS-STORE, M-FRONT-CHAT-LIST, M-FRONT-MESSAGE-LIST, M-FRONT-COMPOSER, M-FRONT-CREATE-CHAT-DIALOG
+//   DEPENDS: M-FRONT-USE-CHAT-ROOM, M-FRONT-AUTH-STORE, M-FRONT-CHATS-STORE, M-FRONT-MESSAGES-STORE, M-FRONT-USERS-STORE, M-FRONT-CHAT-LIST, M-FRONT-MESSAGE-LIST, M-FRONT-COMPOSER, M-FRONT-CREATE-CHAT-DIALOG
 //   ROLE: UI
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 
 // START_MODULE_MAP
-//   (см. блоки и экспорты ниже)
+//   CHAT_VIEW — Экран чата и связывание состояния
 // END_MODULE_MAP
 
 import { computed, onMounted, ref, watch } from 'vue'
@@ -18,6 +18,7 @@ import ChatList from '../components/ChatList.vue'
 import MessageList from '../components/MessageList.vue'
 import MessageComposer from '../components/MessageComposer.vue'
 import CreateChatDialog from '../components/CreateChatDialog.vue'
+import { useAuthStore } from '../stores/auth.store'
 import { useUsersStore } from '../stores/users.store'
 import { useChatsStore } from '../stores/chats.store'
 import { useMessagesStore } from '../stores/messages.store'
@@ -28,6 +29,7 @@ import type { ChatMessage } from '../api/types'
 const route = useRoute()
 const router = useRouter()
 
+const auth = useAuthStore()
 const usersStore = useUsersStore()
 const chatsStore = useChatsStore()
 const messagesStore = useMessagesStore()
@@ -39,7 +41,8 @@ const isDialogOpen = ref(false)
 const createError = ref<string | null>(null)
 const isCreating = ref(false)
 
-const currentUser = computed(() => usersStore.currentUser)
+// Авторизованный пользователь приходит из сессии, а не из выбора в селекте
+const currentUser = computed(() => auth.user)
 const activeChat = computed(() => chatsStore.activeChat)
 const activeState = computed(() => messagesStore.getState(activeChat.value?.id ?? null))
 const onlineCount = computed(() =>
@@ -51,9 +54,12 @@ onMounted(async () => {
   if (!currentUser.value) {
     return
   }
-  await chatsStore.load(currentUser.value.id)
+  // Справочник нужен для диалога создания чата, чаты строятся по сессии
+  void usersStore.load()
+  await chatsStore.load()
   const fromRoute = typeof route.params.chatId === 'string' ? route.params.chatId : null
-  const target = fromRoute && chatsStore.chats.some((chat) => chat.id === fromRoute) ? fromRoute : chatsStore.chats[0]?.id
+  const target =
+    fromRoute && chatsStore.chats.some((chat) => chat.id === fromRoute) ? fromRoute : chatsStore.chats[0]?.id
   if (target) {
     selectChat(target)
   }
@@ -72,7 +78,7 @@ function closeDialog(): void {
 function selectChat(chatId: string): void {
   chatsStore.setActive(chatId)
   if (currentUser.value) {
-    void chatsStore.markRead(chatId, currentUser.value.id)
+    void chatsStore.markRead(chatId)
   }
   if (route.params.chatId !== chatId) {
     void router.replace({ name: 'chat', params: { chatId } })
@@ -92,23 +98,11 @@ watch(
     if (chatsStore.activeChatId !== chatId) {
       chatsStore.setActive(chatId)
       if (currentUser.value) {
-        void chatsStore.markRead(chatId, currentUser.value.id)
+        void chatsStore.markRead(chatId)
       }
     }
   },
 )
-
-watch(currentUser, async (user) => {
-  if (!user) {
-    chatsStore.reset()
-    messagesStore.reset()
-    return
-  }
-  await chatsStore.load(user.id)
-  if (!chatsStore.activeChatId && chatsStore.chats[0]) {
-    selectChat(chatsStore.chats[0].id)
-  }
-})
 
 async function sendMessage(content: string): Promise<void> {
   if (!currentUser.value || !activeChat.value) {
@@ -116,20 +110,13 @@ async function sendMessage(content: string): Promise<void> {
   }
   await messagesStore.send(socket, {
     chatId: activeChat.value.id,
-    userId: currentUser.value.id,
-    username: currentUser.value.username,
+    author: currentUser.value,
     content,
   })
 }
 
 async function retryMessage(message: ChatMessage): Promise<void> {
-  if (!currentUser.value) {
-    return
-  }
-  await messagesStore.retry(socket, message, {
-    userId: currentUser.value.id,
-    username: currentUser.value.username,
-  })
+  await messagesStore.retry(socket, message)
 }
 
 async function createChat(payload: { name: string; memberIds: string[] }): Promise<void> {
@@ -148,78 +135,66 @@ async function createChat(payload: { name: string; memberIds: string[] }): Promi
 </script>
 
 <template>
+  <!-- START_BLOCK_CHAT_VIEW -->
   <div class="chat-view">
-    <!-- Без выбранного пользователя WebSocket-соединение невозможно: показываем выбор личности -->
-    <section v-if="!currentUser" class="chat-view__welcome">
-      <h2 class="chat-view__welcome-title">Добро пожаловать в «Чат»</h2>
-      <p class="chat-view__welcome-text">
-        Выберите пользователя в шапке (или создайте нового) — после этого загрузится список чатов
-        и установится WebSocket-соединение.
-      </p>
-      <p v-if="usersStore.loading" class="chat-view__welcome-text">Загрузка пользователей…</p>
-    </section>
+    <aside class="chat-view__aside">
+      <div class="chat-view__aside-actions">
+        <button class="btn btn--ghost chat-view__new" type="button" @click="openDialog">+ Новый чат</button>
+      </div>
+      <ChatList
+        :chats="chatsStore.chats"
+        :active-chat-id="chatsStore.activeChatId"
+        :loading="chatsStore.loading"
+        :error="chatsStore.error"
+        @select="selectChat"
+      />
+    </aside>
 
-    <template v-else>
-      <aside class="chat-view__aside">
-        <div class="chat-view__aside-actions">
-          <button class="btn btn--ghost chat-view__new" type="button" @click="openDialog">
-            + Новый чат
-          </button>
-        </div>
-        <ChatList
-          :chats="chatsStore.chats"
-          :active-chat-id="chatsStore.activeChatId"
-          :loading="chatsStore.loading"
-          :error="chatsStore.error"
-          @select="selectChat"
-        />
-      </aside>
-
-      <section class="chat-view__main">
-        <template v-if="activeChat">
-          <header class="chat-view__top">
-            <div>
-              <h2 class="chat-view__name">{{ activeChat.name }}</h2>
-              <p class="chat-view__meta">
-                {{ activeChat.members.map((member) => member.username).join(', ') }}
-                <span v-if="onlineCount > 0" class="chat-view__online">· онлайн: {{ onlineCount }}</span>
-              </p>
-            </div>
-            <p v-if="!isSocketConnected" class="chat-view__offline-hint" role="status">
-              Нет соединения — сообщения отправятся через REST-резерв
+    <section class="chat-view__main">
+      <template v-if="activeChat">
+        <header class="chat-view__top">
+          <div>
+            <h2 class="chat-view__name">{{ activeChat.name }}</h2>
+            <p class="chat-view__meta">
+              {{ activeChat.members.map((member) => member.username).join(', ') }}
+              <span v-if="onlineCount > 0" class="chat-view__online">· онлайн: {{ onlineCount }}</span>
             </p>
-          </header>
+          </div>
+          <p v-if="!isSocketConnected" class="chat-view__offline-hint" role="status">
+            Нет соединения — сообщения отправятся через REST-резерв
+          </p>
+        </header>
 
-          <MessageList
-            :messages="activeState.items"
-            :current-user-id="currentUser.id"
-            :loading="activeState.loading"
-            :loading-older="activeState.loadingOlder"
-            :has-more="activeState.hasMore"
-            :error="activeState.error"
-            @load-older="messagesStore.loadOlder(activeChat.id)"
-            @retry="retryMessage"
-          />
+        <MessageList
+          :messages="activeState.items"
+          :current-user-id="currentUser?.id ?? null"
+          :loading="activeState.loading"
+          :loading-older="activeState.loadingOlder"
+          :has-more="activeState.hasMore"
+          :error="activeState.error"
+          @load-older="messagesStore.loadOlder(activeChat.id)"
+          @retry="retryMessage"
+        />
 
-          <MessageComposer @send="sendMessage" />
-        </template>
+        <MessageComposer @send="sendMessage" />
+      </template>
 
-        <div v-else class="chat-view__empty">
-          <p>Выберите чат слева или создайте новый.</p>
-        </div>
-      </section>
-    </template>
+      <div v-else class="chat-view__empty">
+        <p>Выберите чат слева или создайте новый.</p>
+      </div>
+    </section>
 
     <CreateChatDialog
       v-if="isDialogOpen"
       :users="usersStore.users"
-      :current-user-id="usersStore.currentUserId"
+      :current-user-id="currentUser?.id ?? null"
       :error="createError"
       :submitting="isCreating"
       @close="closeDialog"
       @create="createChat"
     />
   </div>
+  <!-- END_BLOCK_CHAT_VIEW -->
 </template>
 
 <style scoped>
@@ -230,29 +205,6 @@ async function createChat(payload: { name: string; memberIds: string[] }): Promi
   height: 100%;
   min-height: 0;
   position: relative;
-}
-
-.chat-view__welcome {
-  grid-column: 1 / -1;
-  align-self: center;
-  justify-self: center;
-  max-width: 460px;
-  padding: var(--gap-2xl);
-  text-align: center;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-}
-
-.chat-view__welcome-title {
-  font-size: var(--font-size-xl);
-  margin-bottom: var(--gap-md);
-}
-
-.chat-view__welcome-text {
-  color: var(--color-text-muted);
-  line-height: 1.5;
 }
 
 .chat-view__aside {

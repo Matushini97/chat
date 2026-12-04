@@ -1,12 +1,9 @@
 import { PrismaClient } from '@prisma/client'
+import { createHash, randomInt } from 'node:crypto'
 
 const prisma = new PrismaClient()
 
-const USERS = [
-  { username: 'alice', color: 'primary' },
-  { username: 'bob', color: 'secondary' },
-  { username: 'carol', color: 'tertiary' },
-]
+const USERS = ['alice', 'bob', 'carol']
 
 const CHATS = [
   {
@@ -33,17 +30,36 @@ const CHATS = [
   },
 ]
 
+// Тот же алфавит и формат, что в src/auth/recovery-codes.ts
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+
+function generateRecoveryCode(): string {
+  const groups: string[] = []
+  for (let group = 0; group < 3; group += 1) {
+    let chunk = ''
+    for (let index = 0; index < 4; index += 1) {
+      chunk += ALPHABET[randomInt(ALPHABET.length)]
+    }
+    groups.push(chunk)
+  }
+  return groups.join('-')
+}
+
+function hashRecoveryCode(code: string): string {
+  return createHash('sha256').update(code.replace(/[\s-]/g, '').toUpperCase()).digest('hex')
+}
+
 async function main() {
   console.log('🌱 Сидирование базы данных...')
 
   const users = new Map<string, string>()
-  for (const user of USERS) {
+  for (const username of USERS) {
     const record = await prisma.user.upsert({
-      where: { username: user.username },
+      where: { username },
       update: {},
-      create: { username: user.username },
+      create: { username },
     })
-    users.set(user.username, record.id)
+    users.set(username, record.id)
   }
 
   for (const chat of CHATS) {
@@ -53,9 +69,7 @@ async function main() {
       (await prisma.chat.create({
         data: {
           name: chat.name,
-          members: {
-            create: chat.members.map((username) => ({ userId: users.get(username)! })),
-          },
+          members: { create: chat.members.map((username) => ({ userId: users.get(username)! })) },
         },
       }))
 
@@ -63,11 +77,7 @@ async function main() {
     if (messageCount === 0) {
       for (const message of chat.messages) {
         await prisma.message.create({
-          data: {
-            chatId: record.id,
-            userId: users.get(message.author)!,
-            content: message.content,
-          },
+          data: { chatId: record.id, userId: users.get(message.author)!, content: message.content },
         })
       }
     }
@@ -75,7 +85,22 @@ async function main() {
     console.log(`  • чат «${chat.name}» (${chat.members.length} участника)`)
   }
 
-  console.log('✅ Готово. Пользователи:', [...users.keys()].join(', '))
+  // Recovery-коды: попасть в seed-аккаунт можно только по коду, passkey ещё нет.
+  // Печатаются один раз — в БД хранится только хеш.
+  console.log('\n🔑 Коды восстановления (вход без passkey):')
+  for (const username of USERS) {
+    const userId = users.get(username)!
+    const unused = await prisma.recoveryCode.count({ where: { userId, usedAt: null } })
+    if (unused > 0) {
+      console.log(`  ${username}: код уже выпущен ранее — используйте его или пересоздайте seed`)
+      continue
+    }
+    const code = generateRecoveryCode()
+    await prisma.recoveryCode.create({ data: { userId, codeHash: hashRecoveryCode(code) } })
+    console.log(`  ${username}: ${code}`)
+  }
+
+  console.log('\n✅ Готово. После входа по коду можно привязать свой passkey в интерфейсе.')
 }
 
 main()
