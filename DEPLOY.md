@@ -27,16 +27,45 @@ https://<service>.onrender.com
 
 ## Шаг 1. Neon (база)
 
-1. https://neon.com → Sign up (через GitHub).
-2. Create project → регион ближе к Render (например, `eu-central-1`).
-3. Скопируйте **connection string** вида:
+### Вариант А — новая пустая база (рекомендуется)
+
+1. https://neon.com → Sign up.
+2. Create project → регион ближе к Render, например **eu-central-1** (Frankfurt).
+3. Connection string вида:
 
 ```
 postgresql://USER:PASSWORD@ep-xxx.eu-central-1.aws.neon.tech/neondb?sslmode=require
 ```
 
-Важно: параметр `?sslmode=require` обязателен — без него Prisma не подключится.
-Строку «Pooler» (`-pooler` в хосте) для одного инстанса использовать не нужно.
+### Вариант Б — своя существующая база (осторожно)
+
+Если проект создать нельзя (например, аккаунт привязан к Vercel), можно использовать
+**отдельную схему в существующей базе** — таблицы приложения не пересекутся с чужими:
+
+```
+postgresql://USER:PASSWORD@HOST/DBNAME?schema=chat_demo&sslmode=require
+```
+
+- схема `chat_demo` создаётся миграциями автоматически;
+- `public` и таблицы других приложений не трогаются;
+- удалить демо потом: `DROP SCHEMA chat_demo CASCADE;`
+
+### Что убрать из строки подключения
+
+| Параметр | Что делать | Почему |
+|---|---|---|
+| `channel_binding=require` | **удалить** | Prisma/движок падает с `server did not use channel binding` |
+| `-pooler` в хосте | можно оставить | для одного инстанса не обязательно, но работает |
+| `sslmode=require` | оставить | Neon требует TLS |
+
+Проверка строки до деплоя:
+
+```bash
+cd backend
+DATABASE_URL="<строка>" npx prisma migrate deploy
+```
+
+Если команда применила миграции — строка рабочая.
 
 ## Шаг 2. Render (сервис)
 
@@ -46,6 +75,8 @@ postgresql://USER:PASSWORD@ep-xxx.eu-central-1.aws.neon.tech/neondb?sslmode=requ
 
 | Поле | Значение |
 |---|---|
+| **Root Directory** | **пусто** (монорепозиторий, но `package.json` и lockfile в корне) |
+| Region | **Frankfurt (EU Central)** — ближе к Neon `eu-central-1` |
 | Branch | `deploy/demo` (после проверки — `main`) |
 | Runtime | Node |
 | Build Command | `npm ci && npm run build:prod && npm run db:deploy` |
@@ -67,6 +98,10 @@ postgresql://USER:PASSWORD@ep-xxx.eu-central-1.aws.neon.tech/neondb?sslmode=requ
 
 Самая частая ошибка — схема в `WEBAUTHN_RP_ID` (там только домен) или расхождение
 домена с реальным адресом сервиса: браузер тогда откажет в создании passkey.
+
+**Root Directory нужно оставить пустым.** Это монорепозиторий, но `package.json`
+и `package-lock.json` лежат в корне, а npm-workspaces сами собирают `backend` и `frontend`.
+Если указать `backend`, Render не найдёт lockfile и сборка упадёт.
 
 ## Шаг 3. Данные
 
