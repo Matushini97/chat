@@ -88,7 +88,7 @@ cd backend && DATABASE_URL="<строка>" npx prisma migrate deploy && npx tsx
 | Region | **Frankfurt (EU Central)** — ближе к Neon `eu-central-1` |
 | Branch | `deploy/demo` (после проверки — `main`) |
 | Runtime | Node |
-| Build Command | `npm ci && npm run build:prod && npm run db:deploy` |
+| Build Command | `npm run deploy:build` |
 | Start Command | `node backend/dist/main.js` |
 | Health Check Path | `/api/health` |
 | Instance Type | Free |
@@ -104,6 +104,11 @@ cd backend && DATABASE_URL="<строка>" npx prisma migrate deploy && npx tsx
 | `WEBAUTHN_ORIGIN` | `https://<service>.onrender.com` |
 | `CORS_ORIGIN` | `https://<service>.onrender.com` |
 | `NODE_ENV` | `production` |
+
+**Важно про `NODE_ENV=production`.** Эта переменная действует и на этапе сборки, а `npm ci`
+при ней пропускает `devDependencies` — без них нет `vue-tsc`, `vite` и `nest`. Поэтому
+build-команда — это `npm run deploy:build`, внутри которого `npm ci --include=dev`.
+Если указать `npm ci` напрямую, сборка упадёт с `vue-tsc: not found`.
 
 Самая частая ошибка — схема в `WEBAUTHN_RP_ID` (там только домен) или расхождение
 домена с реальным адресом сервиса: браузер тогда откажет в создании passkey.

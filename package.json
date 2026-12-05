@@ -26,7 +26,9 @@
     "codemap": "node \"$HOME/.config/opencode/skills/code-markup/scripts/cli.ts\" map",
     "codemap:lint": "node \"$HOME/.config/opencode/skills/code-markup/scripts/cli.ts\" lint",
     "build:prod": "npm run build --workspace frontend && npm run build --workspace backend",
-    "start:prod": "node backend/dist/main.js"
+    "start:prod": "node backend/dist/main.js",
+    "install:build": "npm ci --include=dev --no-audit --no-fund",
+    "deploy:build": "npm run install:build && npm run build:prod && npm run db:deploy"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",

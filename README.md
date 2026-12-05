@@ -270,6 +270,7 @@ npm run typecheck  # vue-tsc
 npm run build      # сборка обоих приложений
 npm run build:prod # прод-сборка: сначала фронт, затем бэк (для деплоя)
 npm run start:prod # запуск прод-сборки из корня репозитория
+npm run deploy:build # сборка как на Render (npm ci --include=dev + build + миграции)
 ```
 
 Покрыто:
