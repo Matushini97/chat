@@ -50,22 +50,31 @@ postgresql://USER:PASSWORD@HOST/DBNAME?schema=chat_demo&sslmode=require
 - `public` и таблицы других приложений не трогаются;
 - удалить демо потом: `DROP SCHEMA chat_demo CASCADE;`
 
-### Что убрать из строки подключения
+### Строка подключения: что важно
 
 | Параметр | Что делать | Почему |
 |---|---|---|
-| `channel_binding=require` | **удалить** | Prisma/движок падает с `server did not use channel binding` |
+| `?schema=chat_demo` | **добавить** при использовании чужой БД | изоляция: наши таблицы не пересекутся с `public` |
+| `channel_binding=require` | **можно оставить** | проверено: с Neon Prisma работает |
 | `-pooler` в хосте | можно оставить | для одного инстанса не обязательно, но работает |
 | `sslmode=require` | оставить | Neon требует TLS |
 
-Проверка строки до деплоя:
+Важно: `channel_binding=require` ломает подключение к **локальному** PostgreSQL
+(`server did not use channel binding`), потому что локальный сервер его не поддерживает.
+С Neon параметр работает — это проверено на реальной базе.
+
+Проверка строки до деплоя (только чтение, ничего не меняет):
 
 ```bash
 cd backend
-DATABASE_URL="<строка>" npx prisma migrate deploy
+DATABASE_URL="<строка>" npx prisma db execute --file <(echo "SELECT 1;") --schema prisma/schema.prisma
 ```
 
-Если команда применила миграции — строка рабочая.
+Применить миграции (создаст таблицы, если строка верна):
+
+```bash
+cd backend && DATABASE_URL="<строка>" npx prisma migrate deploy && npx tsx prisma/seed.ts
+```
 
 ## Шаг 2. Render (сервис)
 
