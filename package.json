@@ -24,16 +24,24 @@
     "db:reset": "npm run db:reset --workspace backend",
     "db:studio": "npm run db:studio --workspace backend",
     "codemap": "node \"$HOME/.config/opencode/skills/code-markup/scripts/cli.ts\" map",
-    "codemap:lint": "node \"$HOME/.config/opencode/skills/code-markup/scripts/cli.ts\" lint"
+    "codemap:lint": "node \"$HOME/.config/opencode/skills/code-markup/scripts/cli.ts\" lint",
+    "build:prod": "npm run build --workspace frontend && npm run build --workspace backend",
+    "start:prod": "node backend/dist/main.js",
+    "install:build": "npm ci --include=dev --no-audit --no-fund",
+    "deploy:build": "npm run install:build && npm run build:prod && npm run db:deploy"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",
     "concurrently": "^9.2.5",
     "eslint": "^9.35.0",
     "eslint-config-prettier": "^10.1.8",
-    "typescript-eslint": "^8.42.0"
+    "typescript-eslint": "^8.42.0",
+    "typescript": "5.9.3"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": "24.x"
+  },
+  "overrides": {
+    "typescript": "5.9.3"
   }
 }

@@ -2,13 +2,13 @@
 
 <!-- Сгенерировано автоматически командой `map` скилла code-markup (node "<BASE_DIR>/scripts/cli.ts" map). Не редактировать вручную: пересобирается из маркеров в исходниках. -->
 
-Модулей: 41.
+Модулей: 42.
 
 ## Модули
 
 | Модуль | Файл | Роль | Назначение | Зависит от |
 |---|---|---|---|---|
-| M-BACKEND-APP-MODULE | `backend/src/app.module.ts` | RUNTIME | Корневой модуль: собирает инфраструктуру и доменные модули приложения | M-BACKEND-PRISMA-MODULE, M-BACKEND-REALTIME-BUS-MODULE, M-BACKEND-AUTH-MODULE, M-BACKEND-HEALTH, M-BACKEND-USERS-MODULE, M-BACKEND-CHATS-MODULE, M-BACKEND-MESSAGES-MODULE, M-BACKEND-REALTIME-MODULE |
+| M-BACKEND-APP-MODULE | `backend/src/app.module.ts` | RUNTIME | Корневой модуль: собирает инфраструктуру и доменные модули приложения | M-BACKEND-PRISMA-MODULE, M-BACKEND-REALTIME-BUS-MODULE, M-BACKEND-AUTH-MODULE, M-BACKEND-HEALTH, M-BACKEND-USERS-MODULE, M-BACKEND-CHATS-MODULE, M-BACKEND-MESSAGES-MODULE, M-BACKEND-REALTIME-MODULE, M-BACKEND-STATIC-UI |
 | M-BACKEND-AUTH-CONTROLLER | `backend/src/auth/auth.controller.ts` | CONTROLLER | REST-эндпоинты passkey-аутентификации | M-BACKEND-WEBAUTHN-SERVICE, M-BACKEND-AUTH-GUARD, M-BACKEND-CURRENT-USER, M-BACKEND-DTO-AUTH |
 | M-BACKEND-AUTH-GUARD | `backend/src/auth/jwt-auth.guard.ts` | LIB | Охрана REST-эндпоинтов и WebSocket-подключений по сессионному токену | M-BACKEND-SESSION-SERVICE, M-BACKEND-PRISMA-SERVICE |
 | M-BACKEND-AUTH-MODULE | `backend/src/auth/auth.module.ts` | RUNTIME | Модуль аутентификации: сессии, WebAuthn, recovery-коды | M-BACKEND-AUTH-CONTROLLER, M-BACKEND-WEBAUTHN-SERVICE, M-BACKEND-SESSION-SERVICE, M-BACKEND-AUTH-GUARD, M-BACKEND-RECOVERY-CODES |
@@ -40,6 +40,7 @@
 | M-BACKEND-REALTIME-TYPES | `backend/src/realtime/realtime.types.ts` | MODEL | Типы WebSocket-протокола: handshake, payload'ы, ack-ответы | — |
 | M-BACKEND-RECOVERY-CODES | `backend/src/auth/recovery-codes.ts` | LIB | Одноразовые коды восстановления доступа к аккаунту | M-BACKEND-PRISMA-SERVICE |
 | M-BACKEND-SESSION-SERVICE | `backend/src/auth/session.service.ts` | LIB | Выпуск и проверка сессионных JWT, установка httpOnly cookie | M-BACKEND-ENV-VALIDATION |
+| M-BACKEND-STATIC-UI | `backend/src/common/static-ui.module.ts` | CONFIG | Отдача собранного Vue-приложения из NestJS для деплоя на одном origin | — |
 | M-BACKEND-TEST-CHALLENGE-RECOVERY | `backend/src/auth/auth.spec.ts` | TEST | Юнит-тесты challenge-хранилища и recovery-кодов | M-BACKEND-WEBAUTHN-CHALLENGE-STORE, M-BACKEND-RECOVERY-CODES |
 | M-BACKEND-TEST-GATEWAY | `backend/src/realtime/chat.gateway.spec.ts` | TEST | Юнит-тесты ChatGateway: авторизация по cookie, join/leave, отправка с проверками | M-BACKEND-REALTIME-GATEWAY |
 | M-BACKEND-TEST-MESSAGES | `backend/src/messages/messages.service.spec.ts` | TEST | Юнит-тесты MessagesService: пагинация, идемпотентность, права доступа | M-BACKEND-MESSAGES-SERVICE |
@@ -73,6 +74,7 @@
 | M-BACKEND-REALTIME-GATEWAY | `backend/src/realtime/chat.gateway.ts` | GATEWAY, GATEWAY_DISCONNECT, GATEWAY_HELPERS, GATEWAY_INIT, GATEWAY_JOIN, GATEWAY_LEAVE, GATEWAY_SEND |
 | M-BACKEND-RECOVERY-CODES | `backend/src/auth/recovery-codes.ts` | GENERATE, RECOVERY_SERVICE |
 | M-BACKEND-SESSION-SERVICE | `backend/src/auth/session.service.ts` | COOKIE_OPTIONS, SESSION_SERVICE |
+| M-BACKEND-STATIC-UI | `backend/src/common/static-ui.module.ts` | STATIC_UI |
 | M-BACKEND-USERS-CONTROLLER | `backend/src/users/users.controller.ts` | USERS_CONTROLLER |
 | M-BACKEND-USERS-SERVICE | `backend/src/users/users.service.ts` | USERS_SERVICE |
 | M-BACKEND-WEBAUTHN-CHALLENGE-STORE | `backend/src/auth/challenge.store.ts` | CHALLENGE_STORE |
@@ -186,6 +188,11 @@
 | M-BACKEND-SESSION-SERVICE | `buildCookieOptions` | Политика cookie в зависимости от окружения |
 | M-BACKEND-SESSION-SERVICE | `COOKIE_OPTIONS` | Политика cookie сессии |
 | M-BACKEND-SESSION-SERVICE | `SESSION_SERVICE` | Подпись, проверка и установка сессии |
+| M-BACKEND-STATIC-UI | `frontendDistPath` | Абсолютный путь к собранному фронтенду |
+| M-BACKEND-STATIC-UI | `hasFrontendBuild` | Существует ли сборка фронтенда |
+| M-BACKEND-STATIC-UI | `STATIC_UI_EXCLUDES` | Префиксы, которые не должны перехватываться статикой |
+| M-BACKEND-STATIC-UI | `buildStaticUiModule` | Модуль отдачи UI (или пустой список, если сборки нет) |
+| M-BACKEND-STATIC-UI | `STATIC_UI` | Конфигурация статики и SPA-fallback |
 | M-BACKEND-USER-MAPPER | `toUserDto` | Преобразовать Prisma User в UserDto |
 | M-BACKEND-USERS-CONTROLLER | `UsersController` | REST-контроллер пользователей |
 | M-BACKEND-USERS-CONTROLLER | `USERS_CONTROLLER` | REST-эндпоинты пользователей |
