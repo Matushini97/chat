@@ -27,6 +27,7 @@ chat/
 │       └── views/          # AuthView, ChatView
 ├── e2e/                    # Playwright: passkey-регистрация и два пользователя
 ├── codemap/                # карта кода, собранная из разметки исходников
+├── DEPLOY.md               # инструкция демо-деплоя (Render + Neon)
 └── TASK.md                 # исходное тестовое задание
 ```
 
@@ -267,6 +268,8 @@ npm run test:e2e   # Playwright: passkey-регистрация, защита AP
 npm run lint       # ESLint: backend + frontend + e2e
 npm run typecheck  # vue-tsc
 npm run build      # сборка обоих приложений
+npm run build:prod # прод-сборка: сначала фронт, затем бэк (для деплоя)
+npm run start:prod # запуск прод-сборки из корня репозитория
 ```
 
 Покрыто:
@@ -332,6 +335,22 @@ WebSocket — за события (новое сообщение, presence). И�
 - **Сессии не отзываются досрочно** (кроме logout): нет blacklist/refresh-ротации.
 - В dev фронтенд ходит через прокси Vite; для production нужен reverse proxy (nginx)
   на `/api` и `/socket.io` либо прямой CORS-доступ к backend.
+
+## Демо-деплой
+
+Приложение разворачивается как **один сервис на одном origin**: NestJS отдаёт REST,
+WebSocket и собранный Vue. Это принципиально для passkey и cookie-сессии — на разных
+доменах браузер не отправит `SameSite=Lax` cookie, и вход перестанет работать.
+
+```bash
+npm run build:prod          # frontend/dist + backend/dist
+npm run start:prod          # прод-режим локально (проверка сборки)
+```
+
+Полная инструкция: **[DEPLOY.md](DEPLOY.md)** (Render Free + Neon Free).
+
+Особенности стенда: сервис засыпает после 15 минут простоя (первый заход до минуты),
+passkey на `*.onrender.com` — новый, ключи с `localhost` не переносятся.
 
 ## Полезные команды
 

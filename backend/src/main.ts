@@ -43,6 +43,8 @@ async function bootstrap(): Promise<void> {
   app.setGlobalPrefix('api')
   // credentials: true обязателен, иначе браузер не отправит cookie сессии
   app.enableCors({ origin: origins, credentials: true })
+  // cookieParser регистрируется ДО статики: serve-static обязан видеть,
+  // что запрос уже обработан API, и не отдавать вместо него index.html
   app.use(cookieParser())
   app.useGlobalPipes(
     new ValidationPipe({
@@ -53,6 +55,10 @@ async function bootstrap(): Promise<void> {
     }),
   )
   app.useGlobalFilters(new PrismaExceptionFilter())
+
+  // В деплое фронтенд отдаётся этим же сервером — сообщаем об этом в логах
+  const staticUiEnabled = config.get<string>('SERVE_STATIC_UI', 'auto')
+  logger.log(`UI: ${staticUiEnabled === 'off' ? 'отключено' : 'статика из frontend/dist (если есть)'}`)
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Chat API')

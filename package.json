@@ -24,7 +24,9 @@
     "db:reset": "npm run db:reset --workspace backend",
     "db:studio": "npm run db:studio --workspace backend",
     "codemap": "node \"$HOME/.config/opencode/skills/code-markup/scripts/cli.ts\" map",
-    "codemap:lint": "node \"$HOME/.config/opencode/skills/code-markup/scripts/cli.ts\" lint"
+    "codemap:lint": "node \"$HOME/.config/opencode/skills/code-markup/scripts/cli.ts\" lint",
+    "build:prod": "npm run build --workspace frontend && npm run build --workspace backend",
+    "start:prod": "node backend/dist/main.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",
